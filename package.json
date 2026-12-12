@@ -7,6 +7,7 @@
     "check": "node --check worker.js",
     "test": "node --test",
     "dev": "wrangler dev",
+    "preview": "wrangler versions upload",
     "deploy": "wrangler deploy"
   },
   "devDependencies": {
