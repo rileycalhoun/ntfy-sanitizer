@@ -16,7 +16,7 @@ relays them to an ntfy topic. TypeScript entry point: `worker.ts`.
 | Command | Purpose |
 | --- | --- |
 | `npm ci` | install exact locked dependencies |
-| `npm run check` | lint + format check + `tsc --noEmit`; must exit 0 |
+| `npm run check` | types + lint + format check + `tsc --noEmit`; must exit 0 |
 | `npm run lint` | ESLint with the mechanised guide rules (`STYLE_GUIDE.md` section 9) |
 | `npm run format` | Prettier rewrite; CI runs `format:check` |
 | `npm test` | `node --test` against `worker.ts`, must exit 0 |
@@ -35,7 +35,11 @@ explicitly asked.
 - Log or return the raw request body, the signature header, `NTFY_TOKEN`, or
   `OPENSHIP_HMAC`.
 - Replace the constant-time signature comparison with `===` or a hash-string compare.
-- Parse the request body before the signature is verified.
+- Parse the request body before the signature is verified, or read it with `text()`
+  before verifying (that decodes first, so a BOM changes what you hash).
+- Trust the declared type of a webhook body. It is JSON off the wire: check
+  `typeof` before you call a string method on it.
+- Send a request with an empty `NTFY_TOKEN`. A missing token fails closed (500).
 - Add a dependency, a config option, or a file that the task does not need.
 
 ## Adding or changing configuration
@@ -43,11 +47,12 @@ explicitly asked.
 Four files move together. Touching one and not the rest breaks either the type check or
 the deploy.
 
-1. `.env.schema`: declare the key, its default and whether it is `@sensitive`.
-2. `wrangler.toml` `[vars]` for public values, or a Worker secret for sensitive ones
-   (secrets are created in the dashboard and are not read from this repo).
-3. `env.d.ts`: add the type for a new secret only.
-4. `npm run types`, then add the key to the `env` fixture in `test/worker.test.mjs`.
+1. Public value: `wrangler.toml` `[vars]` only. Do not also list it in `.env.schema`;
+   two homes means dev and production can disagree.
+2. Sensitive value: create the Worker secret in the dashboard, declare it in
+   `env.d.ts` so the type exists, and add it to `.env.schema` so `npm run dev` can
+   resolve it locally.
+3. `npm run types`, then add the key to the `env` fixture in `test/worker.test.mjs`.
 
 ## Changing behaviour
 

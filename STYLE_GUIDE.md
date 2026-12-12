@@ -132,9 +132,15 @@ Use `Boolean(value)`, never `!!value`. Use `??` when an empty string or `0` is a
 value, and `||` only when every falsy value means "absent":
 
 ```ts
-const topic = env.NTFY_TOPIC;                  // typed, no fallback needed
-const category = body?.category || "openship"; // "" is not a meaningful category
+const topic = env.NTFY_TOPIC; // typed, no fallback needed
+// The body is untrusted JSON: a declared type is a claim, not a check.
+const category = typeof body?.category === "string" ? body.category : "openship";
 ```
+
+`||` is for values whose type is already known. On a value that came off the wire,
+`||` passes a number or an object straight through to the next line, which is how
+`{"category": 123}` turned into an uncaught `TypeError`. Check the shape first, then
+default.
 
 ### 2.6 Object parameters and named returns
 
@@ -221,12 +227,14 @@ Never restate a config value in `worker.ts`. If you catch yourself writing
 The order inside the handler is a security property, not a style choice:
 
 1. reject the wrong method,
-2. read the **raw** bytes once,
+2. read the **raw** bytes once, with `arrayBuffer()`,
 3. verify the HMAC over those raw bytes,
-4. only then `JSON.parse` the same `raw`.
+4. only then decode and `JSON.parse` the same bytes.
 
 Never parse unverified input, and never re-read the body after verifying: the
-signature covers exactly the bytes you parsed.
+signature covers exactly the bytes you parsed. `text()` is the wrong door: it
+decodes before you verify, so a BOM or an invalid byte changes what you hash and a
+correctly signed body is rejected.
 
 ### 3.2 Compare secrets in constant time
 
@@ -253,14 +261,16 @@ Allowed: the category being relayed and the resulting status.
 Banned in any form, including error messages: the raw body, the signature header,
 `NTFY_TOKEN`, `OPENSHIP_HMAC`. Secret hygiene is part of readability.
 
-### 3.6 Limits are named constants
+### 3.6 Limits are named constants, and they are byte limits
 
-`title.slice(0, 120)`, `message.slice(0, 1500)` and `...slice(0, 400)` are policy
-decisions the reader cannot name. Lift them when you next touch the file:
+The limits are policy decisions, so they are named. They are also **bytes**: ntfy
+rejects a message over 4096 bytes, and a character budget of 1500 becomes 6000 bytes
+for an emoji-heavy payload. `truncateToBytes` cuts on a byte budget without
+splitting a character.
 
 ```ts
-const TITLE_LIMIT = 120;
-const MESSAGE_LIMIT = 1500;
+const TITLE_LIMIT = 120; // bytes
+const MESSAGE_LIMIT = 1500; // bytes
 const PAYLOAD_FALLBACK_LIMIT = 400;
 ```
 
@@ -327,14 +337,23 @@ Yes on all five ships. No on two or more goes back with a comment naming the row
 
 ## 6. Known deviations
 
-The five deviations recorded when the linter landed are paid down: an unreachable
-ntfy now returns 502 instead of a 1101, limits are named (3.6), identifiers are
-spelled out (3.7), the redundant fallback is gone, and the `serviceName`
-de-duplication, the payload fallback and the `click` filter each have a test.
+None open. The audit's findings are paid down: a non-string `category` no
+longer throws, the body is hashed as raw bytes, the body size is capped before it is
+buffered, a missing token fails closed, limits are byte-based and named, the alert
+regex matches whole segments, and every branch has a test.
 
-Three of them cannot come back unnoticed, because the linter fails on them:
-an unnamed limit in a two-argument `slice`, a single-letter identifier, and
-`===` against a secret-named operand. The rest still depend on review.
+Two judgement calls remain, both deliberate:
+
+1. **Every upstream failure still becomes 502.** ntfy answering 401 (bad token) and
+   500 (its own fault) look identical to the caller, so a terminal error is retried
+   like a temporary one. Fixing it means knowing OpenShip's retry policy; until then
+   the log line is the only thing that tells them apart.
+2. **Only `click` is filtered, not the message body.** A `javascript:` URL is
+   dropped from `click` but still appears as text in the message.
+
+Three deviations cannot return unnoticed, because the linter fails on them: an
+unnamed limit in a two-argument `slice`, a single-letter identifier, and
+`===` against a secret-named operand.
 
 ---
 

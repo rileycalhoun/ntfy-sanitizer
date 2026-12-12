@@ -77,7 +77,13 @@ export default [
   {
     files: ["test/**/*.mjs"],
     languageOptions: {
-      globals: { Request: "readonly", Response: "readonly", fetch: "readonly" },
+      globals: {
+        Request: "readonly",
+        Response: "readonly",
+        TextDecoder: "readonly",
+        TextEncoder: "readonly",
+        fetch: "readonly",
+      },
     },
     rules: {
       // HTTP status codes and fixture sizes are expected data, not policy limits.

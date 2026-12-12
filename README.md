@@ -18,9 +18,14 @@ Cloudflare Workers Builds is connected to this repository:
 
 ```sh
 npm ci
+npm run check   # generates worker-configuration.d.ts, then lint, format, types
 npm test
 npm run dev
 ```
 
+`worker-configuration.d.ts` is generated and not committed; `npm run check` or
+`npm run types` writes it after a clone.
+
 `npm run dev` goes through `varlock-wrangler`, so `NTFY_TOKEN` and `OPENSHIP_HMAC`
-must resolve locally (`.env`, per `.env.schema`).
+must resolve locally (`.env`, per `.env.schema`); the two public values come from
+`wrangler.toml` `[vars]`.
