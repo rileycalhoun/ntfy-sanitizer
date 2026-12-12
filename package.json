@@ -4,7 +4,10 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "tsc --noEmit",
+    "check": "npm run lint && npm run format:check && tsc --noEmit",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "types": "wrangler types",
     "test": "node --test",
     "dev": "varlock-wrangler dev",
@@ -12,8 +15,13 @@
     "deploy": "wrangler deploy"
   },
   "devDependencies": {
+    "@eslint/js": "^10.0.1",
     "@varlock/cloudflare-integration": "^1.6.5",
+    "eslint": "^10.17.0",
+    "eslint-config-prettier": "^10.2.0",
+    "prettier": "^3.10.2",
     "typescript": "^5.7.2",
+    "typescript-eslint": "^8.75.0",
     "varlock": "^1.26.0",
     "wrangler": "^4.0.0"
   }
