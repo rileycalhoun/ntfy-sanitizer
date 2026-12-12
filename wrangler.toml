@@ -1,4 +1,4 @@
-name = "os-c01ee019976e427a8f1929d4e39b903c"
+name = "ntfy-sanitizer"
 main = "worker.js"
 compatibility_date = "2025-09-01"
 workers_dev = true
