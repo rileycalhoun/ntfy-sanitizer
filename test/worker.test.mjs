@@ -1,11 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createHmac } from "node:crypto";
-import worker from "../worker.js";
+import worker from "../worker.ts";
 
 const HMAC = "test-hmac-secret";
 const TOKEN = "tk_test";
-const env = { OPENSHIP_HMAC: HMAC, NTFY_TOKEN: TOKEN };
+const env = {
+  OPENSHIP_HMAC: HMAC,
+  NTFY_TOKEN: TOKEN,
+  NTFY_BASE_URL: "https://ntfy.calhounhosting.com",
+  NTFY_TOPIC: "openship-alerts",
+};
 const sign = (body) => "sha256=" + createHmac("sha256", HMAC).update(body).digest("hex");
 
 function request(body, { method = "POST", signature = true } = {}) {
