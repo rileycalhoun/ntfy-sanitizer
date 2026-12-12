@@ -5,11 +5,11 @@
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit",
-    "types": "varlock-wrangler types",
+    "types": "wrangler types",
     "test": "node --test",
     "dev": "varlock-wrangler dev",
-    "preview": "varlock-wrangler versions upload",
-    "deploy": "varlock-wrangler deploy"
+    "preview": "env -u WRANGLER_CI_MATCH_TAG npx wrangler versions upload",
+    "deploy": "wrangler deploy"
   },
   "devDependencies": {
     "@varlock/cloudflare-integration": "^1.6.5",

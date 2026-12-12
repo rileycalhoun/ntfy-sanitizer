@@ -4,3 +4,9 @@ compatibility_date = "2025-09-01"
 compatibility_flags = ["nodejs_compat"]
 workers_dev = true
 preview_urls = true
+
+# Public config; supplied to plain `wrangler deploy`. The two secrets
+# (NTFY_TOKEN, OPENSHIP_HMAC) stay Worker secrets.
+[vars]
+NTFY_BASE_URL = "https://ntfy.calhounhosting.com"
+NTFY_TOPIC = "openship-alerts"

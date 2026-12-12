@@ -21,3 +21,6 @@ npm ci
 npm test
 npm run dev
 ```
+
+`npm run dev` goes through `varlock-wrangler`, so `NTFY_TOKEN` and `OPENSHIP_HMAC`
+must resolve locally (`.env`, per `.env.schema`).
