@@ -1,0 +1,189 @@
+{
+  "generatedAt": "2026-12-13T00:13:31.050Z",
+  "worker": "ntfy-sanitizer",
+  "source": {
+    "repository": "https://github.com/rileycalhoun/ntfy-sanitizer",
+    "branch": "main"
+  },
+  "note": "Cloudflare Workers Builds metadata snapshot. Build logs, tokens, and account identifiers are intentionally not included. Older runs may be pruned by Cloudflare.",
+  "productionBuilds": [
+    {
+      "buildId": "33a845c3-9ad3-48a1-9d61-fe337b83f077",
+      "status": "stopped",
+      "outcome": "success",
+      "branch": "main",
+      "commit": "113f71c9d531eb1203813da34b6802b75c75ce42e2495247e2e970995ccb6981",
+      "commitMessage": "Enforce the style guide with ESLint/Prettier, and fix the audit findings (#1)\n\n* feat: enforce the style guide mechanically with ESLint and Prettier\n\nEach mechanisable rule in STYLE_GUIDE.md now maps to a lint rule, with the\nguide section quoted in the message: braces, const, negated ternaries and\n!!, interface shapes, naming, single-letter identifiers, unnamed slice\nlimits, and ==",
+      "author": "Riley Calhoun",
+      "trigger": "push_event",
+      "createdAt": "2026-12-13T00:10:22.018Z",
+      "startedAt": "2026-12-13T00:11:06.126Z",
+      "stoppedAt": "2026-12-13T00:11:53.060Z",
+      "durationMs": 46934
+    },
+    {
+      "buildId": "d7c8267c-8242-49f4-b3e6-465115702116",
+      "status": "stopped",
+      "outcome": "success",
+      "branch": "main",
+      "commit": "4d1e31746f49e22abbb0bad41b2a8fb4d48d87da14777cc975dee6b97e9b466f",
+      "commitMessage": "fix: keep deploy on plain wrangler, type secrets via env.d.ts\n\nvarlock-wrangler deploy is authoritative and needs the secrets at build\ntime, but CI provides them as Worker secrets. Public config now lives in\n[vars]; NTFY_TOKEN/OPENSHIP_HMAC are declared in env.d.ts. Varlock stays\nfor local dev only.",
+      "author": "Riley Calhoun",
+      "trigger": "push_event",
+      "createdAt": "2026-12-12T22:44:46.024Z",
+      "startedAt": "2026-12-12T22:45:01.169Z",
+      "stoppedAt": "2026-12-12T22:45:43.710Z",
+      "durationMs": 42541
+    },
+    {
+      "buildId": "c065ce89-a277-4ecb-ab6c-16111a9db93c",
+      "status": "stopped",
+      "outcome": "success",
+      "branch": "main",
+      "commit": "b806c3ea38d0ff20700c795314befffa02b267ae1ae2a2c020c0ae2f2ef0157f",
+      "commitMessage": "docs: describe the Workers Builds pipeline",
+      "author": "Riley Calhoun",
+      "trigger": "push_event",
+      "createdAt": "2026-12-12T22:40:54.864Z",
+      "startedAt": "2026-12-12T22:41:01.056Z",
+      "stoppedAt": "2026-12-12T22:41:28.422Z",
+      "durationMs": 27366
+    },
+    {
+      "buildId": "b23adfe3-e3cb-4ca6-921c-0050f80d8f84",
+      "status": "stopped",
+      "outcome": "success",
+      "branch": "main",
+      "commit": "",
+      "commitMessage": "",
+      "author": "",
+      "trigger": "manual",
+      "createdAt": "2026-12-12T22:34:54.016Z",
+      "startedAt": "2026-12-12T22:36:22.307Z",
+      "stoppedAt": "2026-12-12T22:36:52.393Z",
+      "durationMs": 30086
+    },
+    {
+      "buildId": "aa1fbd38-fbd5-4791-a004-e7025915887d",
+      "status": "stopped",
+      "outcome": "success",
+      "branch": "main",
+      "commit": "eb406f453de9165376b0803f7bd04e6a250edc21a89e379d6f3a42ae66c10298",
+      "commitMessage": "fix: match the Cloudflare Worker name",
+      "author": "Riley Calhoun",
+      "trigger": "push_event",
+      "createdAt": "2026-12-12T22:34:50.186Z",
+      "startedAt": "2026-12-12T22:35:46.091Z",
+      "stoppedAt": "2026-12-12T22:36:20.430Z",
+      "durationMs": 34339
+    },
+    {
+      "buildId": "58231805-435e-4257-86fa-837d6495b940",
+      "status": "stopped",
+      "outcome": "success",
+      "branch": "main",
+      "commit": "",
+      "commitMessage": "",
+      "author": "",
+      "trigger": "manual",
+      "createdAt": "2026-12-12T22:33:28.990Z",
+      "startedAt": "2026-12-12T22:33:37.480Z",
+      "stoppedAt": "2026-12-12T22:34:05.961Z",
+      "durationMs": 28481
+    },
+    {
+      "buildId": "f641733e-5db1-42ee-a054-3053fde3d7cb",
+      "status": "stopped",
+      "outcome": "success",
+      "branch": "main",
+      "commit": "",
+      "commitMessage": "",
+      "author": "",
+      "trigger": "retry",
+      "createdAt": "2026-12-12T22:32:15.561Z",
+      "startedAt": "2026-12-12T22:32:18.592Z",
+      "stoppedAt": "2026-12-12T22:32:45.498Z",
+      "durationMs": 26906
+    },
+    {
+      "buildId": "b9009f2d-fb9a-495f-8c1c-4b006b9f24de",
+      "status": "stopped",
+      "outcome": "fail",
+      "branch": "main",
+      "commit": "",
+      "commitMessage": "",
+      "author": "",
+      "trigger": "manual",
+      "createdAt": "2026-12-12T22:24:56.439Z",
+      "startedAt": "2026-12-12T22:25:07.422Z",
+      "stoppedAt": "2026-12-12T22:25:23.059Z",
+      "durationMs": 15637
+    },
+    {
+      "buildId": "5e64cb2c-ea19-4cf7-830c-d0566b65aeac",
+      "status": "stopped",
+      "outcome": "fail",
+      "branch": "main",
+      "commit": "",
+      "commitMessage": "",
+      "author": "",
+      "trigger": "manual",
+      "createdAt": "2026-12-12T22:23:48.174Z",
+      "startedAt": "2026-12-12T22:24:05.732Z",
+      "stoppedAt": "2026-12-12T22:24:12.069Z",
+      "durationMs": 6337
+    },
+    {
+      "buildId": "a812d8f5-8cba-4702-912f-7dbcef5f147a",
+      "status": "stopped",
+      "outcome": "fail",
+      "branch": "main",
+      "commit": "4ea42dcf16e4532639e3e5d90fe3568b9f8f51e2bfe850f62db0c1ded5c78bf7",
+      "commitMessage": "ci: add preview deploy command",
+      "author": "Riley Calhoun",
+      "trigger": "push_event",
+      "createdAt": "2026-12-12T22:23:39.517Z",
+      "startedAt": "2026-12-12T22:23:42.870Z",
+      "stoppedAt": "2026-12-12T22:23:56.304Z",
+      "durationMs": 13434
+    }
+  ],
+  "previews": [
+    {
+      "previewId": "7e8e19fcf9d44dcb9742637de94f23d4",
+      "branch": "chore/lint-and-audit-fixes",
+      "autoDelete": true,
+      "autoBuild": true,
+      "builds": [
+        {
+          "buildId": "22b6b430-30bb-4a5b-a77b-1241584aac2d",
+          "status": "stopped",
+          "outcome": "success",
+          "branch": "chore/lint-and-audit-fixes",
+          "commit": "7ad31512cafad7e8f11c6fae18712f465112ddddcee1b6cf877ff0abfc6ab360",
+          "commitMessage": "fix: stream-cap the body and fail closed on bad config",
+          "author": "Riley Calhoun",
+          "trigger": "push_event",
+          "createdAt": "2026-12-13T00:02:02.802Z",
+          "startedAt": "2026-12-13T00:02:04.701Z",
+          "stoppedAt": "2026-12-13T00:02:33.837Z",
+          "durationMs": 29136
+        },
+        {
+          "buildId": "0dc61cb6-4b94-4666-a762-e13a9ef4129a",
+          "status": "stopped",
+          "outcome": "success",
+          "branch": "chore/lint-and-audit-fixes",
+          "commit": "285f4ebf2b7bbce5386b01d23bc1b5c83cefdf2b49563f392ed3ffe8520f9d7d",
+          "commitMessage": "fix: close the audit findings, verified by mutation\n\nEach fix is covered by a test that fails when the fix is reverted:\n\n- a non-string category crashed humanize() into an uncaught TypeError (1101);\n  the body is now shape-checked at the boundary, and the guide line that taught\n  the bug is corrected\n- the HMAC is computed over the raw bytes (arrayBuffer) instead of re-encoded\n  te",
+          "author": "Riley Calhoun",
+          "trigger": "push_event",
+          "createdAt": "2026-12-12T23:43:52.016Z",
+          "startedAt": "2026-12-12T23:44:00.607Z",
+          "stoppedAt": "2026-12-12T23:44:48.703Z",
+          "durationMs": 48096
+        }
+      ]
+    }
+  ]
+}
