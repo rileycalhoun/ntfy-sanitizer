@@ -86,6 +86,22 @@ test("rejects an oversized body before the signature is checked", async () => {
   assert.equal(response.status, 413);
 });
 
+test("rejects an oversized streamed body without a content length", async () => {
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode("x".repeat(70000)));
+      controller.close();
+    },
+  });
+  const streamed = new Request("https://ntfy-sanitize.calhounhosting.com/", {
+    method: "POST",
+    body,
+    duplex: "half",
+  });
+  const response = await worker.fetch(streamed, env);
+  assert.equal(response.status, 413);
+});
+
 test("rejects an oversized declared length before reading the body", async () => {
   const signedRequest = request({ category: "x" });
   signedRequest.headers.set("content-length", "999999");
@@ -99,6 +115,15 @@ test("fails closed when the token is missing", async () => {
   assert.equal(response.status, 500);
   assert.equal(calls.length, 0);
 });
+
+for (const key of ["OPENSHIP_HMAC", "NTFY_BASE_URL", "NTFY_TOPIC"]) {
+  test(`fails closed when ${key} is missing`, async () => {
+    const calls = mockFetch();
+    const response = await worker.fetch(request({ category: "x" }), { ...env, [key]: "" });
+    assert.equal(response.status, 500);
+    assert.equal(calls.length, 0);
+  });
+}
 
 test("rejects invalid JSON after a valid signature", async () => {
   const calls = mockFetch();
@@ -130,6 +155,16 @@ test("strips a trailing slash from the base URL", async () => {
   const calls = mockFetch();
   await worker.fetch(request({ category: "x" }), { ...env, NTFY_BASE_URL: "https://ntfy.example/" });
   assert.equal(calls[0].url, "https://ntfy.example/");
+});
+
+test("passes an abort signal to the ntfy request", async () => {
+  let signal;
+  globalThis.fetch = async (_url, init) => {
+    signal = init.signal;
+    return new Response("ok");
+  };
+  await worker.fetch(request({ category: "x" }), env);
+  assert.ok(signal);
 });
 
 test("uses priority 3 for non-alert categories", async () => {
@@ -215,6 +250,12 @@ test("caps a multi-byte message without splitting a character", async () => {
 test("omits click for a non-http url", async () => {
   const calls = mockFetch();
   await worker.fetch(request({ category: "x", payload: { url: "javascript:alert(1)" } }), env);
+  assert.equal(notificationFrom(calls).click, undefined);
+});
+
+test("drops a click URL longer than the click budget", async () => {
+  const calls = mockFetch();
+  await worker.fetch(request({ category: "x", payload: { url: "https://example.com/" + "a".repeat(5000) } }), env);
   assert.equal(notificationFrom(calls).click, undefined);
 });
 

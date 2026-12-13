@@ -227,7 +227,7 @@ Never restate a config value in `worker.ts`. If you catch yourself writing
 The order inside the handler is a security property, not a style choice:
 
 1. reject the wrong method,
-2. read the **raw** bytes once, with `arrayBuffer()`,
+2. read the **raw** bytes once through a byte-capped stream,
 3. verify the HMAC over those raw bytes,
 4. only then decode and `JSON.parse` the same bytes.
 
@@ -271,6 +271,7 @@ splitting a character.
 ```ts
 const TITLE_LIMIT = 120; // bytes
 const MESSAGE_LIMIT = 1500; // bytes
+const CLICK_LIMIT = 2048; // bytes; longer URLs are dropped, not truncated
 const PAYLOAD_FALLBACK_LIMIT = 400;
 ```
 
@@ -338,8 +339,8 @@ Yes on all five ships. No on two or more goes back with a comment naming the row
 ## 6. Known deviations
 
 None open. The audit's findings are paid down: a non-string `category` no
-longer throws, the body is hashed as raw bytes, the body size is capped before it is
-buffered, a missing token fails closed, limits are byte-based and named, the alert
+longer throws, the body is hashed as raw bytes, the body size is capped while it is
+read, missing config fails closed, limits are byte-based and named, the alert
 regex matches whole segments, and every branch has a test.
 
 Two judgement calls remain, both deliberate:
@@ -409,7 +410,7 @@ its blind spots.
 | 3.4 response contract | no | judgement |
 | 3.5 no secret in logs | no | judgement |
 | 3.6 named limits | **yes** | `no-restricted-syntax` on `slice(0, <literal>)` |
-| 3.7 naming | **yes** | `naming-convention`, single-letter ban, banned abbreviations |
+| 3.7 naming | **partly** | `naming-convention` + single-letter ban; abbreviations are review-only |
 | 3.8 file layout | no | judgement |
 | 4 tests | partly | `npm test` proves the suite passes; "one test per guard clause" is review |
 | 5 PEER rubric | no | judgement |

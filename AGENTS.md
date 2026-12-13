@@ -8,8 +8,8 @@ and the patterns behind it. When the two disagree, the guide wins.
 
 ## What this repository is
 
-A single Cloudflare Worker (~60 lines) that receives HMAC-signed OpenShip webhooks and
-relays them to an ntfy topic. TypeScript entry point: `worker.ts`.
+A single Cloudflare Worker that receives HMAC-signed OpenShip webhooks and relays them
+to an ntfy topic. TypeScript entry point: `worker.ts`.
 
 ## Commands
 

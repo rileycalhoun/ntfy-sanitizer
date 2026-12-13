@@ -35,7 +35,7 @@ export default [
       // 2.7 / 3.7 object shapes are interfaces; unions stay type aliases.
       "@typescript-eslint/consistent-type-definitions": ["error", "interface"],
 
-      // 3.7 naming: no single letters, no banned abbreviations, PascalCase types.
+      // 3.7 naming: no single letters, PascalCase types. Abbreviations stay review-only.
       "@typescript-eslint/naming-convention": [
         "error",
         { selector: "typeLike", format: ["PascalCase"] },
@@ -80,6 +80,7 @@ export default [
       globals: {
         Request: "readonly",
         Response: "readonly",
+        ReadableStream: "readonly",
         TextDecoder: "readonly",
         TextEncoder: "readonly",
         fetch: "readonly",
