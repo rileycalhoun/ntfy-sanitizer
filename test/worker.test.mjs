@@ -12,12 +12,17 @@ const env = {
   NTFY_TOPIC: "openship-alerts",
 };
 const sign = (body) => "sha256=" + createHmac("sha256", HMAC).update(body).digest("hex");
+const byteLength = (value) => new TextEncoder().encode(value).length;
 
 function request(body, { method = "POST", signature = true } = {}) {
   const raw = typeof body === "string" ? body : JSON.stringify(body ?? {});
   const headers = { "content-type": "application/json" };
   if (signature && method !== "GET") headers["x-openship-signature-256"] = sign(raw);
-  return new Request("https://ntfy-sanitize.calhounhosting.com/", { method, headers, body: method === "GET" ? undefined : raw });
+  return new Request("https://ntfy-sanitize.calhounhosting.com/", {
+    method,
+    headers,
+    body: method === "GET" ? undefined : raw,
+  });
 }
 
 function mockFetch(response = new Response("ok", { status: 200 })) {
@@ -29,55 +34,239 @@ function mockFetch(response = new Response("ok", { status: 200 })) {
   return calls;
 }
 
+const notificationFrom = (calls) => JSON.parse(calls[0].init.body);
+
+// Guarantees no test touches the network and none inherits a previous stub. A test
+// that forgets to mock still gets a 502, because the worker maps a fetch failure to a
+// status, so the isolation is real but the failure message is only as loud as that.
+test.beforeEach(() => {
+  globalThis.fetch = async () => {
+    throw new Error("unmocked fetch");
+  };
+});
+
 test("rejects non-POST", async () => {
-  const res = await worker.fetch(request(undefined, { method: "GET" }), env);
-  assert.equal(res.status, 405);
+  const response = await worker.fetch(request(undefined, { method: "GET" }), env);
+  assert.equal(response.status, 405);
+  assert.equal(response.headers.get("allow"), "POST");
 });
 
 test("rejects missing signature", async () => {
-  const res = await worker.fetch(request({ category: "x" }, { signature: false }), env);
-  assert.equal(res.status, 401);
+  const response = await worker.fetch(request({ category: "x" }, { signature: false }), env);
+  assert.equal(response.status, 401);
 });
 
-test("rejects bad signature", async () => {
-  const req = request({ category: "x" });
-  req.headers.set("x-openship-signature-256", "sha256=deadbeef");
-  const res = await worker.fetch(req, env);
-  assert.equal(res.status, 401);
+test("rejects a signature of the wrong length", async () => {
+  const signedRequest = request({ category: "x" });
+  signedRequest.headers.set("x-openship-signature-256", "sha256=deadbeef");
+  const response = await worker.fetch(signedRequest, env);
+  assert.equal(response.status, 401);
+});
+
+test("rejects a same-length signature with one wrong character", async () => {
+  const raw = JSON.stringify({ category: "x" });
+  const valid = sign(raw);
+  const tampered = valid.slice(0, -1) + (valid.endsWith("0") ? "1" : "0");
+  const signedRequest = request({ category: "x" });
+  signedRequest.headers.set("x-openship-signature-256", tampered);
+  const response = await worker.fetch(signedRequest, env);
+  assert.equal(response.status, 401);
+});
+
+test("verifies the signature over the raw bytes, including a BOM", async () => {
+  const calls = mockFetch();
+  const response = await worker.fetch(request("\uFEFF" + JSON.stringify({ category: "x" })), env);
+  assert.equal(response.status, 200);
+  assert.equal(calls.length, 1);
+});
+
+test("rejects an oversized body before the signature is checked", async () => {
+  const unsigned = request(JSON.stringify({ blob: "x".repeat(70000) }), { signature: false });
+  const response = await worker.fetch(unsigned, env);
+  assert.equal(response.status, 413);
+});
+
+test("rejects an oversized streamed body without a content length", async () => {
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode("x".repeat(70000)));
+      controller.close();
+    },
+  });
+  const streamed = new Request("https://ntfy-sanitize.calhounhosting.com/", {
+    method: "POST",
+    body,
+    duplex: "half",
+  });
+  const response = await worker.fetch(streamed, env);
+  assert.equal(response.status, 413);
+});
+
+test("rejects an oversized declared length before reading the body", async () => {
+  const signedRequest = request({ category: "x" });
+  signedRequest.headers.set("content-length", "999999");
+  const response = await worker.fetch(signedRequest, env);
+  assert.equal(response.status, 413);
+});
+
+test("fails closed when the token is missing", async () => {
+  const calls = mockFetch();
+  const response = await worker.fetch(request({ category: "x" }), { ...env, NTFY_TOKEN: "" });
+  assert.equal(response.status, 500);
+  assert.equal(calls.length, 0);
+});
+
+for (const key of ["OPENSHIP_HMAC", "NTFY_BASE_URL", "NTFY_TOPIC"]) {
+  test(`fails closed when ${key} is missing`, async () => {
+    const calls = mockFetch();
+    const response = await worker.fetch(request({ category: "x" }), { ...env, [key]: "" });
+    assert.equal(response.status, 500);
+    assert.equal(calls.length, 0);
+  });
+}
+
+test("rejects invalid JSON after a valid signature", async () => {
+  const calls = mockFetch();
+  const response = await worker.fetch(request("not json"), env);
+  assert.equal(response.status, 400);
+  assert.equal(calls.length, 0);
 });
 
 test("forwards alerts to ntfy with priority 4", async () => {
   const calls = mockFetch();
-  const body = { category: "deployment.failed", payload: { message: "boom", projectName: "site", url: "https://example.com" } };
-  const res = await worker.fetch(request(body), env);
-  assert.equal(res.status, 200);
+  const body = {
+    category: "deployment.failed",
+    payload: { message: "boom", projectName: "site", url: "https://example.com" },
+  };
+  const response = await worker.fetch(request(body), env);
+  assert.equal(response.status, 200);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].url, "https://ntfy.calhounhosting.com/");
   assert.equal(calls[0].init.headers.authorization, "Bearer " + TOKEN);
-  const out = JSON.parse(calls[0].init.body);
-  assert.equal(out.topic, "openship-alerts");
-  assert.equal(out.priority, 4);
-  assert.equal(out.click, "https://example.com");
-  assert.match(out.title, /Deployment failed/);
-  assert.match(out.message, /boom/);
+  const notification = notificationFrom(calls);
+  assert.equal(notification.topic, "openship-alerts");
+  assert.equal(notification.priority, 4);
+  assert.equal(notification.click, "https://example.com");
+  assert.equal(notification.title, "Deployment failed \u00b7 site");
+  assert.match(notification.message, /boom/);
+});
+
+test("strips a trailing slash from the base URL", async () => {
+  const calls = mockFetch();
+  await worker.fetch(request({ category: "x" }), { ...env, NTFY_BASE_URL: "https://ntfy.example/" });
+  assert.equal(calls[0].url, "https://ntfy.example/");
+});
+
+test("passes an abort signal to the ntfy request", async () => {
+  let signal;
+  globalThis.fetch = async (_url, init) => {
+    signal = init.signal;
+    return new Response("ok");
+  };
+  await worker.fetch(request({ category: "x" }), env);
+  assert.ok(signal);
 });
 
 test("uses priority 3 for non-alert categories", async () => {
   const calls = mockFetch();
-  const res = await worker.fetch(request({ category: "deployment.started", payload: {} }), env);
-  assert.equal(res.status, 200);
-  assert.equal(JSON.parse(calls[0].init.body).priority, 3);
+  await worker.fetch(request({ category: "deployment.started", payload: {} }), env);
+  assert.equal(notificationFrom(calls).priority, 3);
 });
 
-test("rejects invalid JSON after a valid signature", async () => {
+test("does not treat a category containing 'down' as an alert", async () => {
   const calls = mockFetch();
-  const res = await worker.fetch(request("not json"), env);
-  assert.equal(res.status, 400);
-  assert.equal(calls.length, 0);
+  await worker.fetch(request({ category: "download.completed", payload: {} }), env);
+  assert.equal(notificationFrom(calls).priority, 3);
+});
+
+test("defaults a non-string category instead of throwing", async () => {
+  const calls = mockFetch();
+  const response = await worker.fetch(request({ category: 123, payload: {} }), env);
+  assert.equal(response.status, 200);
+  const notification = notificationFrom(calls);
+  assert.equal(notification.title, "Openship");
+  assert.equal(notification.priority, 3);
+});
+
+test("defaults a missing category to openship", async () => {
+  const calls = mockFetch();
+  await worker.fetch(request({ payload: {} }), env);
+  assert.equal(notificationFrom(calls).title, "Openship");
+});
+
+test("does not repeat a service name already in the message", async () => {
+  const calls = mockFetch();
+  await worker.fetch(
+    request({ category: "service.down", payload: { message: "svc-x is down", serviceName: "svc-x" } }),
+    env,
+  );
+  assert.doesNotMatch(notificationFrom(calls).message, /service: svc-x/);
+});
+
+test("reports the kind as a state line", async () => {
+  const calls = mockFetch();
+  await worker.fetch(request({ category: "service.down", payload: { kind: "degraded" } }), env);
+  assert.match(notificationFrom(calls).message, /state: degraded/);
+});
+
+test("falls back to the payload when no summary fields are present", async () => {
+  const calls = mockFetch();
+  await worker.fetch(request({ category: "mystery", payload: {} }), env);
+  assert.equal(notificationFrom(calls).message, "{}");
+});
+
+test("caps the payload fallback at its limit", async () => {
+  const calls = mockFetch();
+  await worker.fetch(request({ category: "mystery", payload: { blob: "z".repeat(1000) } }), env);
+  assert.equal(notificationFrom(calls).message.length, 400);
+});
+
+test("caps a multi-byte title at the byte limit", async () => {
+  const calls = mockFetch();
+  await worker.fetch(
+    request({ category: "deployment.failed", payload: { projectName: "\u{1F600}".repeat(100) } }),
+    env,
+  );
+  const { title } = notificationFrom(calls);
+  assert.ok(byteLength(title) <= 120, "within the byte budget");
+  assert.doesNotMatch(title, /[\uD800-\uDBFF]$/, "no lone high surrogate");
+});
+
+test("caps a long ASCII message at the byte limit", async () => {
+  const calls = mockFetch();
+  await worker.fetch(request({ category: "x", payload: { message: "x".repeat(5000) } }), env);
+  assert.equal(byteLength(notificationFrom(calls).message), 1500);
+});
+
+test("caps a multi-byte message without splitting a character", async () => {
+  const calls = mockFetch();
+  await worker.fetch(request({ category: "x", payload: { message: "a" + "\u{1F600}".repeat(1000) } }), env);
+  const { message } = notificationFrom(calls);
+  assert.ok(byteLength(message) <= 1500, "within the byte budget");
+  assert.doesNotMatch(message, /\uFFFD/u);
+  assert.doesNotMatch(message, /[\uD800-\uDBFF]$/, "no lone high surrogate");
+});
+
+test("omits click for a non-http url", async () => {
+  const calls = mockFetch();
+  await worker.fetch(request({ category: "x", payload: { url: "javascript:alert(1)" } }), env);
+  assert.equal(notificationFrom(calls).click, undefined);
+});
+
+test("drops a click URL longer than the click budget", async () => {
+  const calls = mockFetch();
+  await worker.fetch(request({ category: "x", payload: { url: "https://example.com/" + "a".repeat(5000) } }), env);
+  assert.equal(notificationFrom(calls).click, undefined);
 });
 
 test("returns 502 when ntfy rejects the message", async () => {
   mockFetch(new Response("nope", { status: 500 }));
-  const res = await worker.fetch(request({ category: "x", payload: {} }), env);
-  assert.equal(res.status, 502);
+  const response = await worker.fetch(request({ category: "x", payload: {} }), env);
+  assert.equal(response.status, 502);
+});
+
+test("returns 502 when ntfy is unreachable", async () => {
+  const response = await worker.fetch(request({ category: "x", payload: {} }), env);
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { ok: false, status: 502 });
 });
