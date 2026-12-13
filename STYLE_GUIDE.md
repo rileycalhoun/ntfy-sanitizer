@@ -257,7 +257,13 @@ maps to a status (see section 6, item 1).
 
 ### 3.5 Logging
 
-Allowed: the category being relayed and the resulting status.
+One structured JSON line per relay attempt, so a logged pair can become a test case:
+`input` holds the fields the sanitizer uses (`category` and the five payload fields),
+`output` holds the sanitized notification (title, message, click, priority, tags).
+
+Only those allowlisted fields are logged; unknown payload keys are dropped. Values are
+byte-capped and secret-looking `key=value` / `Bearer` values become `[redacted]`.
+
 Banned in any form, including error messages: the raw body, the signature header,
 `NTFY_TOKEN`, `OPENSHIP_HMAC`. Secret hygiene is part of readability.
 
@@ -408,7 +414,7 @@ its blind spots.
 | 3.2 constant-time compare | **yes** | `no-restricted-syntax` on `===`/`!==` with a secret-named operand, plus `eqeqeq` |
 | 3.3 no unhandled throws | no | judgement |
 | 3.4 response contract | no | judgement |
-| 3.5 no secret in logs | no | judgement |
+| 3.5 no secret in logs | **partly** | allowlisted fields + redaction test |
 | 3.6 named limits | **yes** | `no-restricted-syntax` on `slice(0, <literal>)` |
 | 3.7 naming | **partly** | `naming-convention` + single-letter ban; abbreviations are review-only |
 | 3.8 file layout | no | judgement |

@@ -4,6 +4,9 @@ compatibility_date = "2025-09-01"
 workers_dev = true
 preview_urls = true
 
+[observability]
+enabled = true
+
 # Public config; supplied to plain `wrangler deploy`. The two secrets
 # (NTFY_TOKEN, OPENSHIP_HMAC) stay Worker secrets.
 [vars]

@@ -83,6 +83,7 @@ export default [
         ReadableStream: "readonly",
         TextDecoder: "readonly",
         TextEncoder: "readonly",
+        console: "readonly",
         fetch: "readonly",
       },
     },

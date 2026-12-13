@@ -14,6 +14,13 @@ Cloudflare Workers Builds is connected to this repository:
 
 `OPENSHIP_HMAC` and `NTFY_TOKEN` are configured as Worker secrets and preserved across builds.
 
+## Logs
+
+Workers Logs is enabled in `wrangler.toml`. Every relay attempt writes one JSON line
+with the redacted `input` fields and the sanitized `output`, so a logged pair can be
+turned into a test case. Unknown payload keys are dropped and secret-looking
+`key=value` / `Bearer` values become `[redacted]`.
+
 ## Local
 
 ```sh

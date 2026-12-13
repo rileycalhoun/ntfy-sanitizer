@@ -270,3 +270,43 @@ test("returns 502 when ntfy is unreachable", async () => {
   assert.equal(response.status, 502);
   assert.deepEqual(await response.json(), { ok: false, status: 502 });
 });
+
+test("logs a redacted input/output pair for a relayed request", async () => {
+  const calls = mockFetch();
+  const lines = [];
+  const originalLog = console.log;
+  console.log = (line) => lines.push(line);
+  try {
+    await worker.fetch(
+      request({
+        category: "deployment.failed",
+        payload: {
+          message: "deploy failed for token=super-secret",
+          projectName: "site",
+          url: "https://example.com/hook?token=super-secret&run=42",
+          password: "hunter2",
+        },
+      }),
+      env,
+    );
+  } finally {
+    console.log = originalLog;
+  }
+  assert.equal(lines.length, 1);
+  const line = lines[0];
+  assert.doesNotMatch(line, /super-secret|hunter2/);
+  assert.ok(!line.includes(HMAC), "no HMAC in the log");
+  assert.ok(!line.includes(TOKEN), "no token in the log");
+  const logged = JSON.parse(line);
+  assert.equal(logged.event, "sanitizer.request");
+  assert.equal(logged.status, 200);
+  assert.equal(logged.input.category, "deployment.failed");
+  assert.equal(logged.input.payload.projectName, "site");
+  assert.equal(logged.input.payload.password, undefined, "unknown keys are not logged");
+  assert.match(logged.input.payload.message, /\[redacted\]/);
+  assert.equal(logged.output.title, "Deployment failed \u00b7 site");
+  assert.equal(logged.output.priority, 4);
+  assert.match(logged.output.message, /\[redacted\]/);
+  assert.equal(logged.output.click, "https://example.com/hook?token=[redacted]&run=42");
+  assert.equal(notificationFrom(calls).click, "https://example.com/hook?token=super-secret&run=42");
+});

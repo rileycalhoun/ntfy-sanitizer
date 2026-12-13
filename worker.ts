@@ -5,6 +5,10 @@ const CLICK_LIMIT = 2048; // bytes; a longer URL is dropped rather than truncate
 const PAYLOAD_FALLBACK_LIMIT = 400;
 const BODY_LIMIT = 65536; // bytes accepted before the signature is checked
 const NTFY_TIMEOUT_MS = 5000;
+const LOG_FIELD_LIMIT = 1500; // bytes per logged string; matches the message budget
+const LOG_SECRET =
+  /(\b(?:access[-_]?token|token|secret|password|passwd|api[-_]?key|authorization|signature|hmac)\b\s*[:=]\s*|\bbearer\s+)[^\s,;&"']+/gi;
+const LOGGED_PAYLOAD_KEYS = ["message", "projectName", "serviceName", "kind", "url"] as const;
 const REQUIRED_CONFIG = ["OPENSHIP_HMAC", "NTFY_TOKEN", "NTFY_BASE_URL", "NTFY_TOPIC"] as const;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -34,6 +38,11 @@ function truncateToBytes(value: string, maxBytes: number): string {
   if (bytes.length <= maxBytes) return value;
   const truncated = decoder.decode(bytes.subarray(0, maxBytes));
   return truncated.replace(/\uFFFD+$/, "");
+}
+
+// Log only the fields the sanitizer uses, with secret-looking values replaced.
+function redactForLog(value: string): string {
+  return truncateToBytes(value.replace(LOG_SECRET, "$1[redacted]"), LOG_FIELD_LIMIT);
 }
 
 // Read the body once, stopping before an untrusted client can make us buffer it.
@@ -147,6 +156,28 @@ export default {
       signal: AbortSignal.timeout(NTFY_TIMEOUT_MS),
     }).catch(() => null);
     // A network failure must map to a status; an uncaught throw becomes a 1101 (guide 3.3).
+    const relayStatus = ntfyResponse?.ok ? 200 : 502;
+    const loggedPayload: Record<string, string> = {};
+    for (const key of LOGGED_PAYLOAD_KEYS) {
+      const value = payload[key];
+      if (typeof value === "string") loggedPayload[key] = redactForLog(value);
+    }
+    // One structured line per relay attempt: a redacted input/output pair is a test case.
+    console.log(
+      JSON.stringify({
+        event: "sanitizer.request",
+        status: relayStatus,
+        upstreamStatus: ntfyResponse?.status ?? null,
+        input: { category, payload: loggedPayload },
+        output: {
+          title: redactForLog(notification.title),
+          message: redactForLog(notification.message),
+          click: click ? redactForLog(click) : undefined,
+          priority: notification.priority,
+          tags: notification.tags,
+        },
+      }),
+    );
     if (ntfyResponse === null) return relayResponse(false, 502);
     return relayResponse(ntfyResponse.ok, ntfyResponse.status);
   },
