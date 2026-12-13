@@ -168,7 +168,7 @@ export default {
         event: "sanitizer.request",
         status: relayStatus,
         upstreamStatus: ntfyResponse?.status ?? null,
-        input: { category, payload: loggedPayload },
+        input: { category: redactForLog(category), payload: loggedPayload },
         output: {
           title: redactForLog(notification.title),
           message: redactForLog(notification.message),
