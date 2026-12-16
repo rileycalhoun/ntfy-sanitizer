@@ -258,11 +258,14 @@ maps to a status (see section 6, item 1).
 ### 3.5 Logging
 
 One structured JSON line per relay attempt, so a logged pair can become a test case:
-`input` holds the fields the sanitizer uses (`category` and the five payload fields),
+`input` holds the fields the sanitizer uses (`category` and the seven payload fields),
 `output` holds the sanitized notification (title, message, click, priority, tags).
 
 Only those allowlisted fields are logged; unknown payload keys are dropped. Values are
 byte-capped and secret-looking `key=value` / `Bearer` values become `[redacted]`.
+Backup error messages are fully redacted in logs because their contents may contain
+unlabelled secrets; policy identifiers are also redacted. Both remain readable in
+the ntfy notification, which includes the full validated policy identifier.
 
 Banned in any form, including error messages: the raw body, the signature header,
 `NTFY_TOKEN`, `OPENSHIP_HMAC`. Secret hygiene is part of readability.
@@ -278,7 +281,6 @@ splitting a character.
 const TITLE_LIMIT = 120; // bytes
 const MESSAGE_LIMIT = 1500; // bytes
 const CLICK_LIMIT = 2048; // bytes; longer URLs are dropped, not truncated
-const PAYLOAD_FALLBACK_LIMIT = 400;
 ```
 
 ### 3.7 Naming

@@ -2,13 +2,20 @@ const ALERT_CATEGORY = /(?:^|[._-])(failed|failure|down|unreachable|crash|unheal
 const TITLE_LIMIT = 120; // bytes, not characters: ntfy caps the encoded payload
 const MESSAGE_LIMIT = 1500; // bytes
 const CLICK_LIMIT = 2048; // bytes; a longer URL is dropped rather than truncated
-const PAYLOAD_FALLBACK_LIMIT = 400;
 const BODY_LIMIT = 65536; // bytes accepted before the signature is checked
 const NTFY_TIMEOUT_MS = 5000;
 const LOG_FIELD_LIMIT = 1500; // bytes per logged string; matches the message budget
 const LOG_SECRET =
   /(\b(?:access[-_]?token|token|secret|password|passwd|api[-_]?key|authorization|signature|hmac)\b\s*[:=]\s*|\bbearer\s+)[^\s,;&"']+/gi;
-const LOGGED_PAYLOAD_KEYS = ["message", "projectName", "serviceName", "kind", "url"] as const;
+const LOGGED_PAYLOAD_KEYS = [
+  "message",
+  "projectName",
+  "serviceName",
+  "kind",
+  "url",
+  "errorMessage",
+  "policyId",
+] as const;
 const REQUIRED_CONFIG = ["OPENSHIP_HMAC", "NTFY_TOKEN", "NTFY_BASE_URL", "NTFY_TOPIC"] as const;
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -20,6 +27,8 @@ interface OpenshipPayload {
   serviceName?: string;
   kind?: string;
   url?: string;
+  errorMessage?: string;
+  policyId?: string;
 }
 
 interface OpenshipEvent {
@@ -126,15 +135,28 @@ export default {
     // The body is untrusted JSON whatever its declared type says: check the shape.
     const category = typeof body?.category === "string" ? body.category : "openship";
     const isAlert = ALERT_CATEGORY.test(category);
-    const title = humanize(category) + (payload.projectName ? " \u00b7 " + payload.projectName : "");
+    const title =
+      humanize(category) +
+      (typeof payload.projectName === "string" && payload.projectName ? " \u00b7 " + payload.projectName : "");
     const messageLines: string[] = [];
-    if (payload.message) messageLines.push(String(payload.message));
-    if (payload.serviceName && !String(payload.message || "").includes(payload.serviceName)) {
+    const message = typeof payload.message === "string" ? payload.message : "";
+    const backupError =
+      !message && category === "backup.failed" && typeof payload.errorMessage === "string" ? payload.errorMessage : "";
+    const backupPolicy =
+      category === "backup.failed" &&
+      typeof payload.policyId === "string" &&
+      payload.policyId.length === 40 &&
+      /^bkp_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(payload.policyId)
+        ? payload.policyId
+        : "";
+    if (backupPolicy) messageLines.push("policy: " + backupPolicy);
+    if (message) messageLines.push(message);
+    if (backupError) messageLines.push(backupError);
+    if (typeof payload.serviceName === "string" && payload.serviceName && !message.includes(payload.serviceName)) {
       messageLines.push("service: " + payload.serviceName);
     }
-    if (payload.kind) messageLines.push("state: " + payload.kind);
-    if (payload.url) messageLines.push(String(payload.url));
-    const message = messageLines.join("\n") || JSON.stringify(payload).slice(0, PAYLOAD_FALLBACK_LIMIT);
+    if (typeof payload.kind === "string" && payload.kind) messageLines.push("state: " + payload.kind);
+    if (typeof payload.url === "string" && payload.url) messageLines.push(payload.url);
     const click =
       typeof payload.url === "string" &&
       /^https?:\/\//.test(payload.url) &&
@@ -144,7 +166,7 @@ export default {
     const notification = {
       topic: env.NTFY_TOPIC,
       title: truncateToBytes(title, TITLE_LIMIT),
-      message: truncateToBytes(message, MESSAGE_LIMIT),
+      message: truncateToBytes(messageLines.join("\n") || "Notification received.", MESSAGE_LIMIT),
       priority: isAlert ? 4 : 3,
       tags: [isAlert ? "warning" : "information_source"],
       ...(click ? { click } : {}),
@@ -160,7 +182,9 @@ export default {
     const loggedPayload: Record<string, string> = {};
     for (const key of LOGGED_PAYLOAD_KEYS) {
       const value = payload[key];
-      if (typeof value === "string") loggedPayload[key] = redactForLog(value);
+      if (typeof value === "string") {
+        loggedPayload[key] = key === "errorMessage" || key === "policyId" ? "[redacted]" : redactForLog(value);
+      }
     }
     // One structured line per relay attempt: a redacted input/output pair is a test case.
     console.log(
@@ -171,7 +195,7 @@ export default {
         input: { category: redactForLog(category), payload: loggedPayload },
         output: {
           title: redactForLog(notification.title),
-          message: redactForLog(notification.message),
+          message: backupError || backupPolicy ? "[redacted]" : redactForLog(notification.message),
           click: click ? redactForLog(click) : undefined,
           priority: notification.priority,
           tags: notification.tags,

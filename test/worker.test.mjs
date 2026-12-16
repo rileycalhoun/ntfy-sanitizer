@@ -209,16 +209,170 @@ test("reports the kind as a state line", async () => {
   assert.match(notificationFrom(calls).message, /state: degraded/);
 });
 
-test("falls back to the payload when no summary fields are present", async () => {
+test("uses a generic message when no summary fields are present", async () => {
   const calls = mockFetch();
   await worker.fetch(request({ category: "mystery", payload: {} }), env);
-  assert.equal(notificationFrom(calls).message, "{}");
+  assert.equal(notificationFrom(calls).message, "Notification received.");
 });
 
-test("caps the payload fallback at its limit", async () => {
+test("does not expose unknown payload fields in notifications or logs", async () => {
   const calls = mockFetch();
-  await worker.fetch(request({ category: "mystery", payload: { blob: "z".repeat(1000) } }), env);
-  assert.equal(notificationFrom(calls).message.length, 400);
+  const lines = [];
+  const originalLog = console.log;
+  console.log = (line) => lines.push(line);
+  try {
+    await worker.fetch(request({ category: "mystery", payload: { privateData: "synthetic-private-value" } }), env);
+  } finally {
+    console.log = originalLog;
+  }
+  assert.equal(notificationFrom(calls).message, "Notification received.");
+  assert.doesNotMatch(lines.join("\n"), /synthetic-private-value|privateData/);
+});
+
+test("uses the backup failure reason and redacts it in logs", async () => {
+  const calls = mockFetch();
+  const lines = [];
+  const originalLog = console.log;
+  console.log = (line) => lines.push(line);
+  try {
+    await worker.fetch(
+      request({
+        category: "backup.failed",
+        payload: { errorMessage: "Backup failed: synthetic-unlabelled-value", secret: "synthetic-secret" },
+      }),
+      env,
+    );
+  } finally {
+    console.log = originalLog;
+  }
+  const notification = notificationFrom(calls);
+  assert.equal(notification.message, "Backup failed: synthetic-unlabelled-value");
+  assert.equal(notification.priority, 4);
+  assert.deepEqual(notification.tags, ["warning"]);
+  assert.doesNotMatch(lines.join("\n"), /synthetic-unlabelled-value|synthetic-secret/);
+  assert.equal(JSON.parse(lines[0]).input.payload.errorMessage, "[redacted]");
+  assert.equal(JSON.parse(lines[0]).output.message, "[redacted]");
+});
+
+test("prefers an explicit message over a backup error and ignores errors on other categories", async () => {
+  const calls = mockFetch();
+  await worker.fetch(
+    request({ category: "backup.failed", payload: { message: "Summary", errorMessage: "Detail" } }),
+    env,
+  );
+  await worker.fetch(request({ category: "other", payload: { errorMessage: "Detail" } }), env);
+  assert.equal(JSON.parse(calls[0].init.body).message, "Summary");
+  assert.equal(JSON.parse(calls[1].init.body).message, "Notification received.");
+});
+
+test("uses a nonempty backup error when the message is empty", async () => {
+  const calls = mockFetch();
+  await worker.fetch(request({ category: "backup.failed", payload: { message: "", errorMessage: "Failed" } }), env);
+  await worker.fetch(request({ category: "backup.failed", payload: { errorMessage: "" } }), env);
+  assert.equal(JSON.parse(calls[0].init.body).message, "Failed");
+  assert.equal(JSON.parse(calls[1].init.body).message, "Notification received.");
+});
+
+test("distinguishes backup policies without logging their identifiers", async () => {
+  const calls = mockFetch();
+  const lines = [];
+  const originalLog = console.log;
+  console.log = (line) => lines.push(line);
+  const policies = ["bkp_11111111-1111-4111-8111-111111111111", "bkp_11111111-2222-4222-8222-222222222222"];
+  try {
+    for (const policyId of policies) {
+      await worker.fetch(request({ category: "backup.failed", payload: { policyId, errorMessage: "Failed" } }), env);
+    }
+    await worker.fetch(
+      request({ category: "backup.failed", payload: { policyId: policies[0], message: "Summary" } }),
+      env,
+    );
+    await worker.fetch(request({ category: "backup.failed", payload: { policyId: policies[0] } }), env);
+  } finally {
+    console.log = originalLog;
+  }
+  assert.equal(JSON.parse(calls[0].init.body).message, `policy: ${policies[0]}\nFailed`);
+  assert.equal(JSON.parse(calls[1].init.body).message, `policy: ${policies[1]}\nFailed`);
+  assert.equal(JSON.parse(calls[2].init.body).message, `policy: ${policies[0]}\nSummary`);
+  assert.equal(JSON.parse(calls[3].init.body).message, `policy: ${policies[0]}`);
+  for (const line of lines) {
+    assert.doesNotMatch(line, /bkp_11111111/);
+    assert.equal(JSON.parse(line).input.payload.policyId, "[redacted]");
+    assert.equal(JSON.parse(line).output.message, "[redacted]");
+  }
+});
+
+test("ignores missing and malformed policy identifiers", async () => {
+  const calls = mockFetch();
+  const lines = [];
+  const originalLog = console.log;
+  console.log = (line) => lines.push(line);
+  try {
+    for (const policyId of [
+      undefined,
+      null,
+      42,
+      { toString: null },
+      "synthetic-secret",
+      "bkp_11111111",
+      "bkp_11111111-1111-4111-8111-111111111111\n",
+    ]) {
+      await worker.fetch(request({ category: "backup.failed", payload: { policyId } }), env);
+    }
+    await worker.fetch(
+      request({ category: "service.down", payload: { policyId: "bkp_11111111-1111-4111-8111-111111111111" } }),
+      env,
+    );
+  } finally {
+    console.log = originalLog;
+  }
+  for (const call of calls) assert.equal(JSON.parse(call.init.body).message, "Notification received.");
+  assert.doesNotMatch(lines.join("\n"), /synthetic-secret|bkp_11111111/);
+});
+
+test("keeps the policy identifier when a backup error exceeds the message budget", async () => {
+  const calls = mockFetch();
+  await worker.fetch(
+    request({
+      category: "backup.failed",
+      payload: { policyId: "bkp_11111111-1111-4111-8111-111111111111", errorMessage: "x".repeat(5000) },
+    }),
+    env,
+  );
+  const { message } = notificationFrom(calls);
+  assert.ok(message.startsWith("policy: bkp_11111111-1111-4111-8111-111111111111\n"));
+  assert.equal(byteLength(message), 1500);
+});
+
+test("ignores malformed summary fields without serializing them", async () => {
+  const calls = mockFetch();
+  const malformed = { toString: null, secret: "synthetic-private-value" };
+  const response = await worker.fetch(
+    request({
+      category: "backup.failed",
+      payload: {
+        message: malformed,
+        projectName: malformed,
+        serviceName: malformed,
+        kind: malformed,
+        url: malformed,
+        errorMessage: malformed,
+      },
+    }),
+    env,
+  );
+  assert.equal(response.status, 200);
+  assert.equal(notificationFrom(calls).title, "Backup failed");
+  assert.equal(notificationFrom(calls).message, "Notification received.");
+  assert.equal(notificationFrom(calls).click, undefined);
+});
+
+test("handles non-object payloads without exposing them", async () => {
+  const calls = mockFetch();
+  for (const payload of [null, true, 123, "synthetic-private-value", []]) {
+    assert.equal((await worker.fetch(request({ category: "backup.failed", payload }), env)).status, 200);
+  }
+  for (const call of calls) assert.equal(JSON.parse(call.init.body).message, "Notification received.");
 });
 
 test("caps a multi-byte title at the byte limit", async () => {
